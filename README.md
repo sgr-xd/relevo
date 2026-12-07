@@ -59,8 +59,9 @@ The rest of setup, every command and the status line are in [docs/USAGE.md](docs
   run in the background. Each check starts Claude Code once per account (no model call).
 - **Use each account for what it is for.** Relevo is for keeping work, personal and client
   accounts apart, not for getting around anyone's limits. When an account stops on its limit,
-  Relevo says which of your accounts has room. Whether to continue there is your decision,
-  within your organisation's rules and Anthropic's terms.
+  Relevo says which of your accounts has room (or, with the off-by-default limit picker, asks
+  whether to continue there). Whether to continue there is your decision, within your
+  organisation's rules and Anthropic's terms.
 
 ## How it compares
 

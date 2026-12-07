@@ -1,6 +1,6 @@
 {
   "name": "relevo",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Several Claude accounts (work, personal, client orgs) as named profiles; /relevo switch continues the same conversation on another account in the same terminal.",
   "author": { "name": "sgr-xd" },
   "license": "Apache-2.0",
@@ -14,6 +14,12 @@
       "default": 5,
       "min": 1,
       "max": 30
+    },
+    "limit_picker": {
+      "type": "boolean",
+      "title": "Ask to switch at a usage limit",
+      "description": "When a turn stops on a usage limit and another signed-in account has room, ask Switch or Stay instead of only posting a notice. Nothing switches unless you pick Switch.",
+      "default": false
     }
   }
 }

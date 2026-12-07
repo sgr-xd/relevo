@@ -107,6 +107,13 @@ When a turn ends on a rate limit, Relevo posts a notice in the session, plus a d
 notification. It says which signed-in account has the most room and gives the exact `/relevo switch`
 line. It never switches by itself.
 
+To be asked instead, turn on **Ask to switch at a usage limit** (`limit_picker`, off by default)
+in `/config`. Then, when another signed-in account has room, Relevo asks "Continue this
+conversation on bob (…)?" with **Switch to bob** and **Stay on this account**. Only **Switch to
+bob** switches; Stay, closing the question or typing anything else leaves the usual notice. It
+asks only in a session Relevo started, since only that one can reopen in place; elsewhere the
+notice gives the command as before. Sessions started after the change use the setting.
+
 ## Limits and caveats
 
 - **macOS and Linux only.** Windows is planned, not built.

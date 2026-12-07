@@ -6,7 +6,8 @@ import type { EngineInterface, Register } from 'claude-code'
 // turn stops on a rate limit. Every subcommand lives under /relevo, so a Claude Code built-in can
 // never collide with ours. The CLI (bin/relevo) does all the work; this module passes it the
 // session's environment and shows what it printed. Nothing here ever switches accounts on its
-// own: only the person's /relevo switch does.
+// own: only the person's /relevo switch does, or their "Switch to <name>" in the limit picker,
+// which is off unless they turn on the limit_picker setting.
 
 const CLI = 'relevo'
 // What /relevo runs inside a session besides `switch`, which is handled below. Never `run`/
@@ -83,9 +84,41 @@ async function switchTo($: EngineInterface, words: readonly string[], warnDays: 
   return ran.text
 }
 
+type LimitOffer = { notice: string; name?: string; question?: string }
+
+// What `relevo _limited --pick` printed: the notice, and maybe a "pick<TAB><name><TAB><question>"
+// line. The offer stands only if the name is an account name and the question one plain line;
+// otherwise there is just the notice.
+function limitOffer(text: string): LimitOffer {
+  const lines = text.split('\n')
+  const at = lines.findIndex(l => l.startsWith('pick\t'))
+  if (at < 0) return { notice: text }
+  const notice = lines.filter((_, i) => i !== at).join('\n').trim()
+  const [, name = '', question = '', ...rest] = lines[at].split('\t')
+  if (rest.length > 0 || !NAME.test(name) || !question.trim()) return { notice }
+  return { notice, name, question: question.trim() }
+}
+
+function postNotice($: EngineInterface, text: string) {
+  $.ui.log(text)
+  void $.ui.notify(text, { title: 'Relevo' }).catch(() => undefined)
+}
+
+// The limit picker: Switch or Stay. Only the exact "Switch to <name>" switches; Stay, a closed
+// question, free text or a run with no one to ask leave the notice instead.
+async function askToSwitch($: EngineInterface, offer: Required<LimitOffer>, warnDays: string) {
+  const go = `Switch to ${offer.name}`
+  const pick = await $.ui
+    .ask(offer.question, { header: 'Usage limit', options: [go, STAY] })
+    .catch(() => STAY)
+  if (pick !== go) return postNotice($, offer.notice)
+  $.ui.log(await switchTo($, [offer.name], warnDays))
+}
+
 export const register: Register = (on, options) => {
   const days = Number(options.warn_days)
   const warnDays = Number.isInteger(days) && days > 0 ? String(days) : '5'
+  const picker = options.limit_picker === true
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -119,13 +152,18 @@ export const register: Register = (on, options) => {
     return { text: ran.text, isTextDisplayOnly: true }
   })
 
-  // A turn ended on a rate limit: say where the conversation could continue. Never switch.
+  // A turn ended on a rate limit: say where the conversation could continue. With the limit
+  // picker on, ask instead; the question waits for the person without holding up the stop.
   on('classic.StopFailure', async ($, e, next) => {
     if (e.error === 'rate_limit') {
       try {
-        const ran = await relevo($, ['_limited'], warnDays)
-        $.ui.log(ran.text)
-        void $.ui.notify(ran.text, { title: 'Relevo' }).catch(() => undefined)
+        const ran = await relevo($, picker ? ['_limited', '--pick'] : ['_limited'], warnDays)
+        const offer = limitOffer(ran.text)
+        if (picker && offer.name && offer.question) {
+          void askToSwitch($, offer as Required<LimitOffer>, warnDays).catch(() => undefined)
+        } else {
+          postNotice($, offer.notice)
+        }
       } catch {
         // a notice is best effort; the stop itself is Claude Code's to report
       }

@@ -4,6 +4,20 @@ All notable changes to Relevo. Versions follow `version` in `plugin/.claude-plug
 
 ## [Unreleased]
 
+Version 0.5.0.
+
+### Added
+
+- The limit picker: a `limit_picker` setting ("Ask to switch at a usage limit", off by default).
+  With it on, a turn that stops on a usage limit asks "Continue this conversation on <name>?"
+  with **Switch to <name>** and **Stay on this account**, in place of the notice. Only that exact
+  answer switches; Stay, closing the question or free text posts the notice. It asks only when
+  the session can reopen in place and another signed-in account has room.
+- `relevo _limited --pick`: the line the picker asks with. The plugin checks the account name
+  before offering it.
+
+## [0.4.0] - 2026-11-27
+
 Version 0.4.0.
 
 ### Added
