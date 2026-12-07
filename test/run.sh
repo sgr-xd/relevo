@@ -571,11 +571,23 @@ out="$(EXTRA="$ENVS RELEVO_WRAPPER=$$" r _limited)"
 check "suggests the account with the most room" [ "$out" = "Usage limit reached on jane. To continue this conversation on bob:  /relevo switch bob   (Current session: 30% used · resets 5pm)" ]
 check "records the stop" [ -f "$B/.usage/acc2.limited" ]
 check "never switches by itself" no_request
+out="$(EXTRA="$ENVS RELEVO_WRAPPER=$$" r _limited --pick)"; code=$?
+check "--pick keeps the notice as its first line" [ "$(printf '%s\n' "$out" | sed -n 1p)" = "Usage limit reached on jane. To continue this conversation on bob:  /relevo switch bob   (Current session: 30% used · resets 5pm)" ]
+check "--pick adds the question for the limit picker" [ "$(printf '%s\n' "$out" | sed -n 2p)" = "$(printf 'pick\tbob\tUsage limit reached on jane. Continue this conversation on bob (Current session: 30%% used · resets 5pm)?')" ]
+check "--pick exits 0" [ "$code" = 0 ]
+check "--pick never switches by itself" no_request
+out="$(EXTRA="$ENVS RELEVO_WRAPPER=$$" r _limited)"; code=$?
+check "without --pick there is no question" hasnt "$out" "pick"
+check "without --pick it still exits 0" [ "$code" = 0 ]
 out="$(EXTRA="$ENVS" r _limited)"
 check "outside relevo it gives the command" has "$out" "exit, then run:  cd $T/proj && relevo bob --resume $SID"
+out="$(EXTRA="$ENVS" r _limited --pick)"
+check "--pick outside relevo offers no question (no in-place switch)" hasnt "$out" "pick"
 usage "$B/acc3" "Current session: 100% used"; usage "$H/.claude" "Current week (all models): 100% used"; rm -f "$B/.usage/"*.live
 out="$(EXTRA="$ENVS RELEVO_WRAPPER=$$" r _limited)"
 check "says when no account has room" has "$out" "No other signed-in account has room right now"
+out="$(EXTRA="$ENVS RELEVO_WRAPPER=$$" r _limited --pick)"
+check "--pick offers no question when no account has room" hasnt "$out" "pick"
 cleanup
 
 setup "account"

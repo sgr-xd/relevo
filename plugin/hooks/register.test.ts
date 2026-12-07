@@ -171,7 +171,7 @@ test('a rate-limit stop posts where to continue, and never switches', async ($, 
   await $.classic.StopFailure({ error: 'rate_limit' })
   await settle(() => seen.notes.length > 0)
 
-  expect(seen.ran.map(r => r.argv[1])).toEqual(['_limited'])
+  expect(seen.ran.map(r => r.argv.slice(1))).toEqual([['_limited']])
   expect(seen.logs).toEqual([msg])
   expect(seen.notes).toEqual([msg])
   expect(seen.exits).toEqual([])
@@ -179,6 +179,83 @@ test('a rate-limit stop posts where to continue, and never switches', async ($, 
   await $.classic.StopFailure({ error: 'server_error' })
   expect(seen.ran.length).toBe(1)
 })
+
+const NOTICE = 'Usage limit reached on jane. To continue this conversation on bob:  /relevo switch bob   (5h 30%)'
+const QUESTION = 'Usage limit reached on jane. Continue this conversation on bob (5h 30%)?'
+const OFFER = { code: 0, out: `${NOTICE}\npick\tbob\t${QUESTION}\n` }
+const PICKER = { options: { limit_picker: true } }
+
+test('with the limit picker off, a pick line from the CLI is never offered', async ($, on) => {
+  const seen = scripted(on, [OFFER])
+  const asked = answerAsk(on, 'Switch to bob')
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+
+  await $.classic.StopFailure({ error: 'rate_limit' })
+  await settle(() => seen.notes.length > 0)
+
+  expect(seen.ran.map(r => r.argv.slice(1))).toEqual([['_limited']])
+  expect(asked).toEqual([])
+  expect(seen.logs).toEqual([NOTICE])
+  expect(seen.exits).toEqual([])
+})
+
+test('with the limit picker on, a rate-limit stop asks, and "Switch to bob" switches', PICKER, async ($, on) => {
+  const seen = scripted(on, [OFFER, SWITCHING])
+  const asked = answerAsk(on, 'Switch to bob')
+  await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+
+  await $.classic.StopFailure({ error: 'rate_limit' })
+  await settle(() => seen.exits.length > 0)
+
+  expect(asked).toEqual([QUESTION])
+  expect(seen.ran.map(r => r.argv.slice(1))).toEqual([['_limited', '--pick'], ['_switch', 'bob']])
+  expect(seen.logs).toEqual(['Switching to bob.'])
+  expect(seen.notes).toEqual([])
+  expect(seen.exits).toEqual(['exit'])
+})
+
+for (const [name, label] of [
+  ['says "Stay"', 'Stay on this account'],
+  ['closes the question', null],
+  ['types something else', 'Switch to bob please'],
+] as const) {
+  test(`with the limit picker on, nothing switches when the person ${name}`, PICKER, async ($, on) => {
+    const seen = scripted(on, [OFFER, SWITCHING])
+    const asked = answerAsk(on, label)
+    await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+
+    await $.classic.StopFailure({ error: 'rate_limit' })
+    await settle(() => seen.notes.length > 0)
+
+    expect(asked).toEqual([QUESTION])
+    expect(seen.ran.map(r => r.argv.slice(1))).toEqual([['_limited', '--pick']])
+    expect(seen.logs).toEqual([NOTICE])
+    expect(seen.notes).toEqual([NOTICE])
+    await settle(() => false)
+    expect(seen.exits).toEqual([])
+  })
+}
+
+for (const [name, line] of [
+  ['an option for a name', 'pick\t--anyway\tSwitch?'],
+  ['shell characters in the name', 'pick\tbob;rm -rf x\tSwitch?'],
+  ['an empty question', 'pick\tbob\t '],
+  ['an extra field', 'pick\tbob\tSwitch?\textra'],
+] as const) {
+  test(`with the limit picker on, a pick line with ${name} is not offered`, PICKER, async ($, on) => {
+    const seen = scripted(on, [{ code: 0, out: `${NOTICE}\n${line}\n` }, SWITCHING])
+    const asked = answerAsk(on, 'Switch to bob')
+    await $.session.start({ cwd: '/proj', surface: 'terminal', isInteractive: true })
+
+    await $.classic.StopFailure({ error: 'rate_limit' })
+    await settle(() => seen.notes.length > 0)
+
+    expect(asked).toEqual([])
+    expect(seen.ran.length).toBe(1)
+    expect(seen.logs).toEqual([NOTICE])
+    expect(seen.exits).toEqual([])
+  })
+}
 
 test('only /relevo is registered: no bare /switch or /account that a built-in could clash with', async ($, on) => {
   const names: string[] = []

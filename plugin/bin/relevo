@@ -748,9 +748,12 @@ login_ok_cached() {  # target: its cached login state is signed in and not expir
 }
 
 # Called by the plugin when a turn stopped on a rate limit: record it and say where the
-# conversation could continue. Never switches by itself.
+# conversation could continue. Never switches by itself. With --pick (the plugin's opt-in limit
+# picker) and a switch that can reopen in place, a second line follows for the plugin to ask
+# with: "pick<TAB><name><TAB><question>". Only the person's answer to that question switches.
 cmd_limited() {
-  local cur t others=() best line sid="${CLAUDE_CODE_SESSION_ID:-}" dir="${CLAUDE_PROJECT_DIR:-$PWD}"
+  local pick="" cur t others=() best line sid="${CLAUDE_CODE_SESSION_ID:-}" dir="${CLAUDE_PROJECT_DIR:-$PWD}"
+  [ "${1:-}" = --pick ] && pick=1
   cur="$(current_target)"; [ -n "$cur" ] || exit 0
   mkdir -p "$USAGE_DIR" && chmod 700 "$USAGE_DIR" && put_file "$USAGE_DIR/$cur.limited" "$(date +%s)"
   while read -r t; do
@@ -766,6 +769,10 @@ cmd_limited() {
   line="$(usage_lines "$(resolve "$best")" | head -1)"
   if [ -n "${RELEVO_WRAPPER:-}" ] && [[ "$RELEVO_WRAPPER" =~ ^[0-9]+$ ]] && kill -0 "$RELEVO_WRAPPER" 2>/dev/null; then
     echo "Usage limit reached on $(name_of "$cur"). To continue this conversation on $best:  /$PROG switch $best   ($line)"
+    if [ -n "$pick" ]; then
+      printf 'pick\t%s\tUsage limit reached on %s. Continue this conversation on %s%s?\n' \
+        "$best" "$(name_of "$cur")" "$best" "${line:+ ($line)}"
+    fi
   else
     printf 'Usage limit reached on %s. To continue this conversation on %s, exit, then run:  cd %q && %s %s --resume %s   (%s)\n' \
       "$(name_of "$cur")" "$best" "$dir" "$PROG" "$best" "$sid" "$line"
@@ -906,7 +913,7 @@ case "$cmd" in
   _in_session) echo "$IN_SESSION" ;;
   _switch) shift; cmd_switch "$@" ;;
   _sync)   cmd_sync ;;
-  _limited) cmd_limited ;;
+  _limited) shift; cmd_limited "$@" ;;
   _login_cache) [[ "${2:-}" =~ $NAME_RE ]] && { [ "$2" = main ] || [ -d "$BASE/$2" ]; } && login_state "$2" ;;
   statusline) cmd_statusline ;;
   start)   shift; cmd_start "$@" ;;
